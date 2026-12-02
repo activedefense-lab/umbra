@@ -53,7 +53,7 @@ El señuelo usa un modelo de lenguaje local servido por Ollama **en el anfitrió
 
 - **Una sola instalación de Ollama por anfitrión.** Dos instalaciones (por ejemplo, una en Windows y otra en WSL) compiten por el puerto 11434: el señuelo hablaría con la que arranque primero, sin aviso.
 - **Modelo:** `llama3:latest`.
-- **Dónde corre** puede variar entre equipos (Windows o WSL) siempre que el contenedor lo alcance en esa dirección. Lo que debe coincidir entre equipos es la versión del modelo (su ID en `ollama list`).
+- **Dónde corre:** en los dos equipos, como servicio systemd en WSL 2 (ver «Entorno de referencia»). Lo que debe coincidir entre equipos es la versión de Ollama y el **digest completo** del modelo (D2 y D3 de `docs/sprint-1/cierre.md`).
 
 Comprobación desde un contenedor, con la misma resolución que usa el señuelo:
 
@@ -62,13 +62,7 @@ docker run --rm --add-host=host.docker.internal:host-gateway curlimages/curl:8.1
   -s http://host.docker.internal:11434/api/version
 ```
 
-### Entornos del equipo
-
-| | Camila | Santiago |
-|---|---|---|
-| Ollama | 0.40.3, servicio systemd en WSL 2 (Ubuntu) | En Windows (versión por registrar) |
-| `llama3:latest` (ID) | `365c0bd3c000` | Por registrar |
-| GPU | RTX 4070 Laptop, 8 GB (controlador 621.40) | RTX 5060 Laptop, 8 GB |
+### Rendimiento orientativo
 
 Mediciones orientativas de una sola ejecución en el equipo de Camila (27 nov 2026, `ollama run --verbose`), no resultados experimentales:
 
@@ -91,6 +85,35 @@ curl -s http://127.0.0.1:8002/listo     # esperar "listo": true (200)
 ```
 
 Si `/listo` responde 503 con `modelo no cargado en memoria` o el calentamiento `fallido`, `docker compose -f infra/docker-compose.yml restart senuelo` lo repite.
+
+## Entorno de referencia
+
+Ficha del criterio C2 de `docs/sprint-1/cierre.md` (decisiones D1 a D3). Registrada el 29 nov 2026 (Camila) y el 2 dic 2026 (Santiago). No se actualiza sin justificación y toda actualización debe pasar la regresión (C9). La ficha se repite en las evidencias de C4, C7 y C8.
+
+| Elemento | Camila | Santiago |
+|---|---|---|
+| Entorno (D1) | Docker en WSL 2 (Ubuntu) | Docker en WSL 2 (Ubuntu) |
+| Windows | 10.0.26300.9974 | 10.0.26300.9974 |
+| WSL | 2.5.7.0 · núcleo 6.6.87.1-1 · WSLg 1.0.66 · MSRDC 1.2.6074 | 2.6.3.0 · núcleo 6.6.87.2-1 · WSLg 1.0.71 · MSRDC 1.2.6353 |
+| Direct3D · DXCore | 1.611.1 · 10.0.26100.1 | 1.611.1 · 10.0.26100.1 |
+| Docker | Docker Desktop 4.100.1 (247138) · cliente 29.9.3 · motor 29.9.3 | Docker Desktop 4.100.1 (247138) · cliente 29.9.3 · motor 29.9.3 |
+| Python | 3.12.3 | 3.12.3 |
+| Ollama (D2) | 0.40.3 · servicio systemd en WSL | 0.40.3 · servicio systemd en WSL (actualizado desde 0.33.0) |
+| GPU (registro del 27 nov 2026) | RTX 4070 Laptop, 8 GB (controlador 621.40) | RTX 5060 Laptop, 8 GB |
+
+**Diferencia conocida:** la versión de WSL y su núcleo. No se igualan: la regresión pasa en los dos equipos con su versión y C2 no permite actualizar sin justificación. Se tiene en cuenta en las mediciones de rendimiento.
+
+**Modelo (D3), igual en los dos equipos**, tal como lo informa `/api/tags`: `llama3:latest`, digest `365c0bd3c000a25d28ddbf732fe1c6add414de7275464c4e4d1c3b5fcb5d8ad1`, formato GGUF, familia llama, 8.0B, cuantización Q4_0, contexto 8192, *embedding* 4096, *runner* ggml.
+
+**Parámetros del señuelo:**
+
+- `senuelo/src/senuelo/ollama.py`: `TEMPERATURA = 0.3` y `MAX_TOKENS = 128` (`num_predict`).
+- `infra/docker-compose.yml`: `OLLAMA_MODELO` `llama3:latest`, `OLLAMA_URL` `http://host.docker.internal:11434`, `OLLAMA_TIMEOUT` 20 s, `OLLAMA_TIMEOUT_CALENTAMIENTO` 90 s y `OLLAMA_KEEP_ALIVE` `30m`.
+- Cadena de tiempos de espera: middleware de `lab-target` 30 s (`UMBRA_DETECTOR_TIMEOUT`) > detector → señuelo 25 s (`UMBRA_SENUELO_TIMEOUT`) > señuelo → Ollama 20 s (`OLLAMA_TIMEOUT`).
+
+**Commits:** `activedefense-lab/umbra` `dc0def0` y `Kmilap/noctua` `453bb0c`, en los dos equipos.
+
+**Regresión con Ollama 0.40.3 (D2):** equipo de Santiago, 2 dic 2026: `infra/punta_a_punta` 3 de 3 e `infra/pruebas` 7 de 7. Equipo de Camila, 27 nov 2026: `infra/punta_a_punta` 3 de 3.
 
 ## Contrato y complementos
 
