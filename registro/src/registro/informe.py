@@ -32,9 +32,10 @@ NOMBRES_PASO = {
 
 ALCANCE = (
     "La respuesta registrada es la almacenada en el evento 4. Este registro, por sí "
-    "solo, no prueba que coincida con la respuesta generada por el modelo ni con la "
-    "entregada al cliente; esa correspondencia se comprobó en las pruebas de punta a "
-    "punta (infra/punta_a_punta), solo para los escenarios evaluados."
+    "solo, no prueba qué generó el modelo ni qué recibió el cliente. Las pruebas de "
+    "punta a punta (infra/punta_a_punta) comprobaron, solo en los escenarios "
+    "evaluados, que la respuesta entregada coincide con la registrada; la salida "
+    "original del modelo no se captura de forma independiente."
 )
 
 
