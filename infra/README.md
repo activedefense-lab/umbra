@@ -113,7 +113,7 @@ Ficha del criterio C2 de `docs/sprint-1/cierre.md` (decisiones D1 a D3). Registr
 
 **Commits:** `activedefense-lab/umbra` `dc0def0` y `Kmilap/noctua` `453bb0c`, en los dos equipos.
 
-**Regresión con Ollama 0.40.3 (D2):** equipo de Santiago, 2 dic 2026: `infra/punta_a_punta` 3 de 3 e `infra/pruebas` 7 de 7. Equipo de Camila, 27 nov 2026: `infra/punta_a_punta` 3 de 3.
+**Regresión con Ollama 0.40.3 (D2):** equipo de Santiago, 2 dic 2026: `infra/punta_a_punta` 3 de 3 e `infra/pruebas` 7 de 7. Equipo de Camila, 27 nov 2026: `infra/punta_a_punta` 3 de 3; 14 dic 2026, con `lab-target` reconstruido sin caché con el `.dockerignore` (imagen `49c2053aa9b8`): `infra/punta_a_punta` 3 de 3 e `infra/pruebas` 7 de 7.
 
 ## Contrato y complementos
 
