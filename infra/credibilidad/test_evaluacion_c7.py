@@ -393,3 +393,22 @@ def test_la_evidencia_de_c4_lleva_su_entorno_al_lado(tmp_path):
     assert medir_c7.leer_entorno_c4(evidencia) == {}
     (tmp_path / "c4.txt.entorno.json").write_text(json.dumps({"noctua_commit": "abc", "lab_target_imagen": "sha256:1"}))
     assert medir_c7.leer_entorno_c4(evidencia)["noctua_commit"] == "abc"
+
+
+# ------------------------------------------- consultas al registro (fallo del 14 dic)
+
+
+def test_sql_agrega_filas_aunque_una_columna_se_llame_como_el_alias(monkeypatch):
+    """`SELECT clock_timestamp() AS t` dentro de `(...) AS t` agregaba la columna, no la
+    fila, y la medición se detuvo antes de la primera carga. El alias ya no puede chocar."""
+    vistas = []
+
+    def falso(orden, **_):
+        vistas.append(orden[-1])
+        return medir_c7.subprocess.CompletedProcess(orden, 0, '[{"ahora": "2026-12-14T20:00:00-05:00"}]', "")
+
+    monkeypatch.setattr(medir_c7, "_ejecutar", falso)
+    assert medir_c7.ahora_bd() == "2026-12-14T20:00:00-05:00"
+    envuelta = vistas[0]
+    assert "json_agg(_fila)" in envuelta and envuelta.endswith("AS _fila")
+    assert "AS ahora" in envuelta

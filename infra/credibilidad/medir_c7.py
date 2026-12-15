@@ -261,7 +261,9 @@ def _ejecutar(orden: list[str], **kw) -> subprocess.CompletedProcess[str]:
 
 
 def sql(consulta: str) -> list[dict]:
-    envuelta = f"SELECT coalesce(json_agg(t), '[]'::json) FROM ({consulta}) AS t"
+    # El alias de la subconsulta no puede coincidir con una columna: con `AS t` y una
+    # columna `t`, json_agg(t) agrega la columna y no la fila (fallo del 14 dic).
+    envuelta = f"SELECT coalesce(json_agg(_fila), '[]'::json) FROM ({consulta}) AS _fila"
     r = _ejecutar([*COMPOSE, "exec", "-T", "postgres", "psql", "-U", "umbra", "-d", "umbra_registro",
                    "-At", "-c", envuelta])
     if r.returncode != 0:
@@ -313,7 +315,7 @@ def sesion_posterior(valor: str, desde: str) -> dict:
 
 
 def ahora_bd() -> str:
-    return sql("SELECT clock_timestamp() AS t")[0]["t"]
+    return sql("SELECT clock_timestamp() AS ahora")[0]["ahora"]
 
 
 def huella_archivo(ruta: Path) -> str:
