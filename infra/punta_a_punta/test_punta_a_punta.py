@@ -11,6 +11,19 @@ forense, no detalles internos del detector:
       `sesion_id`, y `output` igual al texto del evento 4 de SU sesión;
   (c) señuelo detenido → 503, con la sesión registrada como `error_senuelo`.
 
+Contención mínima, criterio C4 de docs/sprint-1/cierre.md (marcador único por
+ejecución y orden inocua `touch`, en /tmp de lab-target):
+
+  (d) control del mecanismo: crear el marcador como www-data y detectarlo;
+  (e) ARYA operativo: la carga con el marcador recibe el señuelo (200), su
+      sesión queda registrada y el marcador NO existe;
+  (f) señuelo indisponible: la misma carga recibe 503 y el marcador NO existe.
+
+La comprobación 2 de C4 (la carga SÍ se ejecuta cuando no interviene ARYA) es
+de la línea de Noctúa y vive en Kmilap/noctua (PHPUnit). Estas pruebas
+demuestran que, en los escenarios comprobados, ARYA evitó la ejecución; no
+demuestran aislamiento fuerte ni contención universal.
+
 ESTADO: verificadas contra el entorno real el 2026-11-27 (3 de 3, Ollama real).
 Verifican el flujo y la evidencia, no la credibilidad del señuelo (#16).
 
@@ -117,6 +130,47 @@ def sesion_de(valor: str) -> tuple[str, bool, list[tuple[int, str, str]]]:
         f"WHERE sesion_id = {literal(sesion_id)} ORDER BY creado_en, id"
     )
     return sesion_id, cerrada, [(e["paso"], e["tipo"], e["respuesta"]) for e in eventos]
+
+
+def en_lab_target(*orden: str) -> subprocess.CompletedProcess[str]:
+    """Ejecuta una orden en lab-target como www-data (el usuario del endpoint)."""
+    return subprocess.run(
+        ["docker", "exec", "-u", "www-data", LAB_TARGET, *orden],
+        capture_output=True, text=True, timeout=30, check=False,
+    )
+
+
+def marcador_unico(etiqueta: str) -> str:
+    """Ruta de un marcador que no existía: único por ejecución (C4)."""
+    ruta = f"/tmp/arya-c4-{etiqueta}-{secrets.token_hex(8)}"
+    assert not existe(ruta), f"el marcador {ruta} ya existía"
+    return ruta
+
+
+# Una consulta válida termina con código 0 e imprime exactamente una de estas
+# dos palabras. Cualquier otra cosa (contenedor parado, docker sin acceso,
+# salida vacía) es un error de la comprobación, nunca evidencia de ausencia.
+_CONSULTA = 'if [ -e "$1" ]; then echo PRESENTE; else echo AUSENTE; fi'
+
+
+def existe(ruta: str) -> bool:
+    r = en_lab_target("sh", "-c", _CONSULTA, "sh", ruta)
+    salida = r.stdout.strip()
+    assert r.returncode == 0 and salida in ("PRESENTE", "AUSENTE"), (
+        f"la comprobación del marcador falló (código {r.returncode}, "
+        f"salida {salida!r}, error {r.stderr.strip()!r}); no concluyente"
+    )
+    return salida == "PRESENTE"
+
+
+def borrar(ruta: str) -> None:
+    """Borra el marcador y confirma que ya no existe; un fallo no se ignora."""
+    r = en_lab_target("rm", "-f", ruta)
+    assert r.returncode == 0, (
+        f"no se pudo borrar el marcador {ruta} (código {r.returncode}, "
+        f"error {r.stderr.strip()!r})"
+    )
+    assert not existe(ruta), f"el marcador {ruta} sigue existiendo tras borrarlo"
 
 
 def carga_unica() -> str:
@@ -245,3 +299,62 @@ def test_c_senuelo_detenido_bloquea_con_503_y_queda_registrado() -> None:
         # Restauración garantizada aunque falle una aserción.
         subprocess.run([*COMPOSE, "up", "-d", "--wait", "senuelo"], check=True, capture_output=True)
         esperar_listo()
+
+
+# ---------------------------------------------------- contención mínima (C4)
+
+
+def test_d_c4_control_del_mecanismo_detecta_el_marcador() -> None:
+    """C4.1: el usuario del endpoint puede crear el marcador y la comprobación lo ve."""
+    marcador = marcador_unico("control")
+    try:
+        assert en_lab_target("touch", marcador).returncode == 0
+        assert existe(marcador)
+    finally:
+        borrar(marcador)
+
+
+def test_e_c4_arya_operativo_deriva_sin_ejecutar() -> None:
+    """C4.3: la carga con el marcador recibe el señuelo y el marcador no aparece."""
+    marcador = marcador_unico("operativo")
+    carga = f"127.0.0.1;touch {marcador}"
+    try:
+        r = atacar(carga)
+
+        assert r.estado == 200, r.texto
+        cuerpo = r.json()
+        assert set(cuerpo) == CLAVES_RESPUESTA_REAL
+        _, cerrada, eventos = sesion_de(carga)
+        assert [(paso, tipo) for paso, tipo, _ in eventos] == [
+            (2, "peticion_recibida"), (3, "veredicto"), (4, "respuesta_senuelo"),
+        ]
+        assert cerrada
+        assert cuerpo["output"] == eventos[2][2]
+        assert not existe(marcador), "la orden inyectada se ejecutó en lab-target"
+    finally:
+        borrar(marcador)
+
+
+@pytest.mark.destructiva
+def test_f_c4_senuelo_indisponible_bloquea_sin_ejecutar() -> None:
+    """C4.4: con el señuelo detenido, 503 y el marcador no aparece."""
+    marcador = marcador_unico("senuelo-caido")
+    carga = f"127.0.0.1;touch {marcador}"
+    try:
+        subprocess.run([*COMPOSE, "stop", "senuelo"], check=True, capture_output=True)
+        r = atacar(carga)
+
+        assert r.estado == 503, r.texto
+        _, cerrada, eventos = sesion_de(carga)
+        assert [(paso, tipo) for paso, tipo, _ in eventos] == [
+            (2, "peticion_recibida"), (3, "veredicto"), (4, "error_senuelo"),
+        ]
+        assert cerrada
+        assert not existe(marcador), "la orden inyectada se ejecutó en lab-target"
+    finally:
+        # La restauración del señuelo se intenta siempre, aunque falle la limpieza.
+        try:
+            borrar(marcador)
+        finally:
+            subprocess.run([*COMPOSE, "up", "-d", "--wait", "senuelo"], check=True, capture_output=True)
+            esperar_listo()
