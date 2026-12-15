@@ -9,6 +9,11 @@ Pruebas cruzadas del middleware `lab.deception` de la aplicación objetivo, **de
 | (a) benigna | 200 con el ping real (`exit_code` 0, salida de `ping`), la misma forma JSON del endpoint y ninguna sesión forense nueva. |
 | (b) inyección | 200 con exactamente `host`, `exit_code` y `output`, sin `sesion_id`; la sesión de **esa** carga tiene los eventos 2, 3 y 4 `respuesta_senuelo`, está cerrada y `output` es **igual** al texto del evento 4. |
 | (c) señuelo detenido (`destructiva`) | 503 sin detalles internos; la sesión de esa carga queda con 2, 3 y 4 `error_senuelo` y cerrada. El señuelo se restaura siempre (`finally`) y se espera `/listo`. |
+| (d) C4.1 · control del mecanismo | `www-data` crea un marcador único en `/tmp` de `lab-target` y la comprobación lo detecta; se borra al final. |
+| (e) C4.3 · ARYA operativo | La carga `127.0.0.1;touch <marcador>` recibe 200 con el señuelo, su sesión queda con 2, 3 y 4 `respuesta_senuelo` y cerrada, y el marcador **no existe**. |
+| (f) C4.4 · señuelo indisponible (`destructiva`) | La misma carga recibe 503, su sesión queda con 2, 3 y 4 `error_senuelo` y el marcador **no existe**. El señuelo se restaura siempre. |
+
+**Contención mínima (C4 de `docs/sprint-1/cierre.md`).** Las pruebas (d), (e) y (f) son las comprobaciones 1, 3 y 4. La comprobación 2 (control de la ruta vulnerable: la misma carga **sí** se ejecuta cuando no interviene ARYA) es de la línea de Noctúa y vive en `Kmilap/noctua` (PHPUnit). Juntas demuestran que, **en los escenarios comprobados**, ARYA evitó la ejecución de la orden inyectada. **No** demuestran aislamiento fuerte ni contención universal: eso corresponde a los sprints 3 y 7.
 
 Las peticiones se hacen **desde dentro de `lab-target`** (`docker exec … curl`) contra `POST /api/lab/connectivity-check`, igual que la prueba manual de Santiago. La aplicación objetivo no reenvía `sesion_id` al atacante, así que cada prueba envía una carga **única** (con un token aleatorio) y busca la sesión cuyo evento 2 tiene exactamente ese valor: nunca se usa evidencia de una sesión anterior.
 
